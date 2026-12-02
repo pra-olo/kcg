@@ -405,7 +405,7 @@ func processSource(sourceDir, destDir, leftDelim, rightDelim string, values map[
 			return err
 		}
 		if !skfe {
-			return fmt.Errorf("%s exists but is not a regular file", skfp)
+			return fmt.Errorf("%s is missing or is not a regular file", skfp)
 		}
 		err = os.MkdirAll(destDir, 0777)
 		defer pruneEmptyDir(destDir)
@@ -430,6 +430,11 @@ func processSource(sourceDir, destDir, leftDelim, rightDelim string, values map[
 		mdd = filepath.Join(ddd, sd, ddb)
 	}
 	for _, se := range ses {
+		// skip hidden entries such as .DS_Store or tool state directories
+		if strings.HasPrefix(se.Name(), ".") {
+			log.Debug("(processSource) skipping hidden entry: ", filepath.Join(sourceDir, se.Name()))
+			continue
+		}
 		if se.IsDir() {
 			if topLevel && multiStageEnabled {
 				// if top level and the directory is a number update the destination for multistage

@@ -1,10 +1,50 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"sort"
 	"testing"
 
 	"gopkg.in/yaml.v2"
 )
+
+func TestProcessSourceSkipsHiddenEntries(t *testing.T) {
+	src := t.TempDir()
+	dest := filepath.Join(t.TempDir(), "out")
+	files := map[string]string{
+		"kustomization.yaml": "resources:\n- ns.yaml\n",
+		"ns.yaml":            "kind: Namespace\n",
+		".DS_Store":          "junk",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(src, name), []byte(body), 0666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// a hidden directory without kustomization.yaml, as Claude Code leaves behind
+	if err := os.MkdirAll(filepath.Join(src, ".claude", ".cc-writes"), 0777); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := processSource(src, dest, "[[[", "]]]", map[string]interface{}{}, false, true); err != nil {
+		t.Fatalf("processSource failed: %v", err)
+	}
+
+	entries, err := os.ReadDir(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, e := range entries {
+		got = append(got, e.Name())
+	}
+	sort.Strings(got)
+	want := []string{"kustomization.yaml", "ns.yaml"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("output entries = %v, want %v", got, want)
+	}
+}
 
 func TestLoadConfigSources(t *testing.T) {
 	cfg, err := loadConfig("examples/kcg-simple.yaml")
